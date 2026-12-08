@@ -1,0 +1,17 @@
+# .NET 构建、发布与测试产物
+[Bb]in/
+[Oo]bj/
+[Pp]ublish/
+TestResults/
+
+# Visual Studio 本地缓存与用户设置
+.vs/
+*.user
+*.suo
+*.rsuser
+*.userosscache
+*.sln.docstates
+
+# Windows 资源管理器生成的文件
+Thumbs.db
+[Dd]esktop.ini
