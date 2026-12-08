@@ -27,6 +27,9 @@ public sealed class SeatTileModel(Seat seat) : ObservableObject
     public string Name => Table.SeatName(seat);
     public string Badge => seat switch { Seat.Player => "你", Seat.Partner => "盟", Seat.Right => "右", _ => "左" };
     public string Team => seat is Seat.Player or Seat.Partner ? "己方" : "对手";
+    public bool IsAi => seat != Seat.Player;
+    public bool IsAlly => seat == Seat.Partner;
+    public string Figure => seat.ToString();
     public int Remaining { get => _remaining; set { if (SetProperty(ref _remaining, value)) OnPropertyChanged(nameof(IsLow)); } }
     public bool IsLow => Remaining <= 10;
     public string Action { get => _action; set => SetProperty(ref _action, value); }
@@ -49,6 +52,7 @@ public sealed class GameViewModel : ObservableObject, IDisposable
     private bool _leaving;
     private bool _aiRunning;
     private Seat? _presentingSeat;
+    private bool _pausedThink;
     private string _paceWarning = "";
 
     public Func<Seat, CancellationToken, Task>? PlayAiAnimation { get; set; }
@@ -64,7 +68,8 @@ public sealed class GameViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(AiPauseTooltip));
         }
     }
-    public string AiPauseTooltip => _paceWarning.Length != 0 ? _paceWarning : "仅在两位 AI 之间生效；轮到你时，出牌动画结束即可操作。";
+    public string AiPauseTooltip => _paceWarning.Length != 0 ? _paceWarning
+        : "两位 AI 之间的停顿是下一家的思考时间，过牌也会先思考。轮到你时，出牌动画结束即可操作。";
     public IReadOnlyList<AiSkillOption> AiSkillChoices => AiSkillOption.All;
     /// <summary>三家 AI 共用的智能档位；牌局中修改从下一副开始生效。</summary>
     public AiLevel AiSkill
@@ -105,6 +110,7 @@ public sealed class GameViewModel : ObservableObject, IDisposable
     public bool IsLeaving => _leaving;
     public bool IsChoiceOpen => Choices.Count > 0;
     public bool CanSelect => HumanTurn && !IsChoiceOpen && !_leaving;
+    public bool IsPlayerTurn => HumanTurn;
     public bool HasPlayedCards => _lastDisplay is not null;
     public bool HasExchangeSummary => _session.Resisted || _session.Exchanges.Count > 0;
     public string ExchangeSummary => _session.Resisted ? "本副抗贡 · 应进贡的一方持有两张大王" : string.Join("  ｜  ",
@@ -311,7 +317,7 @@ public sealed class GameViewModel : ObservableObject, IDisposable
         {
             var tile = _seats[(int)seat];
             tile.Remaining = _session.Hand(seat).Count;
-            tile.IsCurrent = !IsResult && (_presentingSeat ?? _session.Current) == seat;
+            tile.IsCurrent = !IsResult && _presentingSeat is null && seat == _session.Current;
             if (_session.Finished.Contains(seat)) tile.Action = "已出完";
         }
         var cards = _session.Hand(Seat.Player).OrderByDescending(card => CardRules.Power(card.Rank, _session.Level))
@@ -347,6 +353,7 @@ public sealed class GameViewModel : ObservableObject, IDisposable
         CommandManager.InvalidateRequerySuggested();
     }
 
+    /// <summary>出牌动画期间不保持思考姿态；动画结束后的停顿是下一位 AI 的思考。</summary>
     private async Task PresentAiPlayAsync(Seat seat, CancellationToken token)
     {
         _presentingSeat = seat;
@@ -354,10 +361,19 @@ public sealed class GameViewModel : ObservableObject, IDisposable
         {
             Refresh();
             if (PlayAiAnimation is { } animate) await animate(seat, token);
-            if (_session.Phase == Phase.Playing && _session.Current != Seat.Player)
-                await Task.Delay(TimeSpan.FromSeconds(AiPauseSeconds), token);
         }
         finally { _presentingSeat = null; }
+        Refresh();
+        await ThinkPause(token);
+    }
+
+    /// <summary>配置的 AI 停顿。调用时下一位 AI 已经处于思考高亮，等待结束后才亮出牌或过牌。</summary>
+    private async Task ThinkPause(CancellationToken token)
+    {
+        _pausedThink = false;
+        if (AiPauseSeconds <= 0 || _session.Phase != Phase.Playing || !IsAiTurn) return;
+        await Task.Delay(TimeSpan.FromSeconds(AiPauseSeconds), token);
+        _pausedThink = true;
     }
 
     private void PumpAi()
@@ -376,6 +392,8 @@ public sealed class GameViewModel : ObservableObject, IDisposable
             await Task.Delay(240, lifetime);
             while (IsAiTurn)
             {
+                var thought = _pausedThink;
+                _pausedThink = false;
                 var seat = _session.Current;
                 if (IsExchange)
                 {
@@ -406,11 +424,14 @@ public sealed class GameViewModel : ObservableObject, IDisposable
                         _seats[(int)seat].Action = "";
                         await PresentAiPlayAsync(seat, lifetime);
                     }
-                    else if (_session.Pass())
+                    else if (input.Target is not null)
                     {
+                        if (!thought)
+                            await Task.Delay(AiPauseSeconds > 0 ? TimeSpan.FromSeconds(AiPauseSeconds) : TimeSpan.FromMilliseconds(240), lifetime);
+                        if (lifetime.IsCancellationRequested || !IsAiTurn || !_session.Pass()) break;
                         Track(seat, "过牌");
                         Refresh();
-                        if (IsAiTurn) await Task.Delay(240, lifetime);
+                        await ThinkPause(lifetime);
                         continue;
                     }
                     else break;

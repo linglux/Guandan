@@ -507,20 +507,29 @@ internal static class Program
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var watch = new Stopwatch();
+        var acted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Stopwatch? thinking = null;
         model.PropertyChanged += (_, _) =>
         {
-            if (watch.IsRunning && next.IsCurrent && (nextSeat != Seat.Player || model.CanSelect))
-            {
-                watch.Stop();
+            if (!watch.IsRunning) return;
+            if (thinking is null && next.IsCurrent && !source.IsCurrent)
+                thinking = Stopwatch.StartNew();
+            else if (thinking is not null && !next.IsCurrent)
+                acted.TrySetResult();
+            if (next.IsCurrent && (nextSeat != Seat.Player || model.CanSelect))
                 ready.TrySetResult();
-            }
         };
         model.PlayAiAnimation = async (actingSeat, token) =>
         {
-            if (actingSeat != seat) { await animate(actingSeat, token); return; }
+            if (actingSeat != seat)
+            {
+                acted.TrySetResult();
+                await animate(actingSeat, token);
+                return;
+            }
             try
             {
-                Require(source.IsCurrent && !next.IsCurrent, "动画期间仍应高亮出牌的 AI");
+                Require(!source.IsCurrent && !next.IsCurrent, "出完牌后应回到待机，停顿开始前下一位还不能思考");
                 Require(model.HasPlayedCards && !model.CanSelect && !model.HintCommand.CanExecute(null), "动画期间不能抢先行动");
                 var strip = (ItemsControl)view.FindName("PlayedCardStrip");
                 var animation = animate(actingSeat, token);
@@ -536,15 +545,24 @@ internal static class Program
             {
                 started.TrySetException(error);
                 finished.TrySetException(error);
+                acted.TrySetException(error);
             }
         };
         model.Begin();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(4));
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(4));
-        if (expectedWait > 0) Require(source.IsCurrent && !next.IsCurrent, "AI 之间的配置停顿结束前不能切换座位");
-        await ready.Task.WaitAsync(TimeSpan.FromSeconds(4));
-        Require(watch.Elapsed.TotalSeconds >= expectedWait - 0.045, "下一位 AI 的行动早于配置停顿");
-        if (expectedWait == 0) Require(watch.ElapsedMilliseconds < 200, "轮到玩家或设置为 0 秒时不应增加停顿");
+        if (expectedWait > 0)
+        {
+            await acted.Task.WaitAsync(TimeSpan.FromSeconds(expectedWait + 3));
+            Require(thinking is not null && !source.IsCurrent, "停顿一开始，下一位 AI 就应该进入思考");
+            var thought = thinking ?? throw new InvalidOperationException("下一位 AI 没有进入思考");
+            Require(thought.Elapsed.TotalSeconds >= expectedWait - 0.045, "下一位 AI 亮出行动早于思考停顿");
+        }
+        else
+        {
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(4));
+            Require(watch.ElapsedMilliseconds < 200, "轮到玩家或设置为 0 秒时不应增加停顿");
+        }
     }
 
     private static void CheckCardRendering()

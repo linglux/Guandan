@@ -4,25 +4,60 @@
              xmlns:views="clr-namespace:Guandan.Views">
     <UserControl.Resources>
         <DataTemplate x:Key="SeatTemplate">
-            <Border Padding="10,8" CornerRadius="15" BorderThickness="1" MinWidth="144">
+            <Border Padding="8,6" CornerRadius="15" BorderThickness="1.5" MinWidth="148" RenderTransformOrigin="0.5,0.5">
+                <Border.BorderBrush><SolidColorBrush Color="#6FAE86" /></Border.BorderBrush>
+                <Border.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1" /></Border.RenderTransform>
                 <Border.Style>
                     <Style TargetType="Border">
                         <Setter Property="Background" Value="{DynamicResource TableSeatBrush}" />
-                        <Setter Property="BorderBrush" Value="{DynamicResource TableTrimBrush}" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                                 <Setter Property="Background" Value="{DynamicResource TableSeatActiveBrush}" />
+                                <Setter Property="BorderThickness" Value="2.4" />
+                                <DataTrigger.EnterActions>
+                                    <BeginStoryboard x:Name="SeatPulse">
+                                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                            <ColorAnimation Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)"
+                                                            From="#E2B84A" To="#FFF6C2" Duration="0:0:0.46" />
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                             From="1" To="1.035" Duration="0:0:0.46" />
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                             From="1" To="1.035" Duration="0:0:0.46" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </DataTrigger.EnterActions>
+                                <DataTrigger.ExitActions>
+                                    <StopStoryboard BeginStoryboardName="SeatPulse" />
+                                </DataTrigger.ExitActions>
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <Border Width="38" Height="38" CornerRadius="19" BorderBrush="{DynamicResource TableTrimBrush}" BorderThickness="1"
-                            Background="{DynamicResource PanelRaisedBrush}" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Badge}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
-                    </Border>
+                    <Grid Width="48" Height="56" VerticalAlignment="Center">
+                        <Border Width="38" Height="38" CornerRadius="19" BorderBrush="{DynamicResource TableTrimBrush}" BorderThickness="1"
+                                Background="{DynamicResource PanelRaisedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsAi}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding Badge}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
+                        </Border>
+                        <views:SeatFigure HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <views:SeatFigure.Style>
+                                <Style TargetType="views:SeatFigure">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsAi}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </views:SeatFigure.Style>
+                        </views:SeatFigure>
+                    </Grid>
                     <StackPanel Grid.Column="1" Margin="9,0,0,0">
                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
@@ -129,7 +164,7 @@
 
         <Border Grid.Row="1" Background="{DynamicResource TableBrush}" BorderBrush="{DynamicResource TableLineBrush}" BorderThickness="1" CornerRadius="28">
             <Grid Margin="13,10">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="155" /><ColumnDefinition Width="*" /><ColumnDefinition Width="155" /></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="176" /><ColumnDefinition Width="*" /><ColumnDefinition Width="176" /></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <Border Grid.RowSpan="3" Grid.ColumnSpan="3" Margin="1" BorderBrush="{DynamicResource TableTrimBrush}" BorderThickness="1" CornerRadius="20" IsHitTestVisible="False" />
                 <Grid Grid.Row="1" Grid.Column="1" MaxWidth="420" Height="205" VerticalAlignment="Center" IsHitTestVisible="False">
@@ -158,7 +193,53 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="2" Style="{StaticResource PanelCard}" Margin="0,10,0,0" Padding="12,8,12,11">
+        <Grid Grid.Row="2" Margin="0,10,0,0">
+            <Border CornerRadius="16" BorderThickness="3" Margin="-3" IsHitTestVisible="False" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                <Border.BorderBrush><SolidColorBrush Color="#F2D36B" /></Border.BorderBrush>
+                <Border.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1" /></Border.RenderTransform>
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsPlayerTurn}" Value="True">
+                                <DataTrigger.EnterActions>
+                                    <BeginStoryboard x:Name="HandHalo">
+                                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0.28" To="1" Duration="0:0:0.48" />
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" From="1" To="1.012" Duration="0:0:0.48" />
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="1" To="1.02" Duration="0:0:0.48" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </DataTrigger.EnterActions>
+                                <DataTrigger.ExitActions>
+                                    <StopStoryboard BeginStoryboardName="HandHalo" />
+                                </DataTrigger.ExitActions>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+            </Border>
+            <Border Background="{DynamicResource PanelBrush}" CornerRadius="14" Padding="12,8,12,11" BorderThickness="1.6" SnapsToDevicePixels="True">
+                <Border.BorderBrush><SolidColorBrush Color="#5E9A78" /></Border.BorderBrush>
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsPlayerTurn}" Value="True">
+                                <Setter Property="BorderThickness" Value="2.6" />
+                                <DataTrigger.EnterActions>
+                                    <BeginStoryboard x:Name="HandPulse">
+                                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                            <ColorAnimation Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)"
+                                                            From="#E2B84A" To="#FFF6C2" Duration="0:0:0.48" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </DataTrigger.EnterActions>
+                                <DataTrigger.ExitActions>
+                                    <StopStoryboard BeginStoryboardName="HandPulse" />
+                                </DataTrigger.ExitActions>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <DockPanel Margin="3,0,3,4">
@@ -197,7 +278,8 @@
                     </StackPanel>
                 </DockPanel>
             </Grid>
-        </Border>
+            </Border>
+        </Grid>
 
         <Grid Grid.RowSpan="3" Panel.ZIndex="1" Background="{DynamicResource OverlayBrush}" Visibility="{Binding IsChoiceOpen, Converter={StaticResource BoolToVisibility}}">
             <Border Style="{StaticResource PanelCard}" HorizontalAlignment="Center" VerticalAlignment="Center" Width="420" Padding="24">

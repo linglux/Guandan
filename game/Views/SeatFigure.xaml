@@ -1,0 +1,133 @@
+<UserControl x:Class="Guandan.Views.SeatFigure"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="48" Height="56" IsHitTestVisible="False" SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <Style x:Key="Shirt" TargetType="Shape">
+            <Setter Property="Fill" Value="#3E6278" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsAlly}" Value="True"><Setter Property="Fill" Value="#2F8F6B" /></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Hair" TargetType="Shape">
+            <Setter Property="Fill" Value="#2C2826" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsAlly}" Value="True"><Setter Property="Fill" Value="#6B4632" /></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="IdleOnly" TargetType="Canvas">
+            <Setter Property="Visibility" Value="Visible" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCurrent}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ThinkOnly" TargetType="Canvas">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCurrent}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+    <UserControl.Triggers>
+        <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+            <BeginStoryboard>
+                <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                    <DoubleAnimation Storyboard.TargetName="Body" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                     From="0" To="-2.4" Duration="0:0:0.9">
+                        <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                </Storyboard>
+            </BeginStoryboard>
+        </EventTrigger>
+    </UserControl.Triggers>
+    <Canvas x:Name="Body" Width="48" Height="56">
+        <Canvas.RenderTransform><TranslateTransform Y="0" /></Canvas.RenderTransform>
+        <Rectangle Canvas.Left="16" Canvas.Top="40" Width="6" Height="12" RadiusX="2" RadiusY="2" Fill="#24382F" />
+        <Rectangle Canvas.Left="26" Canvas.Top="40" Width="6" Height="12" RadiusX="2" RadiusY="2" Fill="#24382F" />
+        <Rectangle Canvas.Left="13" Canvas.Top="26" Width="22" Height="16" RadiusX="7" RadiusY="7" Style="{StaticResource Shirt}" />
+
+        <Canvas Style="{StaticResource IdleOnly}">
+            <Rectangle Canvas.Left="7" Canvas.Top="28" Width="5" Height="13" RadiusX="2.2" RadiusY="2.2" Style="{StaticResource Shirt}" />
+            <Rectangle Canvas.Left="36" Canvas.Top="28" Width="5" Height="13" RadiusX="2.2" RadiusY="2.2" Style="{StaticResource Shirt}" />
+        </Canvas>
+
+        <Canvas x:Name="Head" Width="48" Height="30" RenderTransformOrigin="0.5,0.86">
+            <Canvas.RenderTransform><RotateTransform Angle="0" /></Canvas.RenderTransform>
+            <Canvas.Style>
+                <Style TargetType="Canvas">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard x:Name="ThinkTilt">
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                         From="-8" To="8" Duration="0:0:0.52" AutoReverse="True" RepeatBehavior="Forever">
+                                            <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                            <DataTrigger.ExitActions>
+                                <StopStoryboard BeginStoryboardName="ThinkTilt" />
+                            </DataTrigger.ExitActions>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Canvas.Style>
+            <Ellipse Canvas.Left="14" Canvas.Top="8" Width="20" Height="20" Fill="#F3D0B0" />
+            <Ellipse Canvas.Left="14" Canvas.Top="7" Width="20" Height="10" Style="{StaticResource Hair}" />
+            <Ellipse Canvas.Left="27" Canvas.Top="4" Width="8" Height="8" Fill="#6B4632">
+                <Ellipse.Style>
+                    <Style TargetType="Ellipse">
+                        <Setter Property="Fill" Value="#6B4632" />
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsAlly}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Ellipse.Style>
+            </Ellipse>
+            <Path Data="M15,12 C15,6 33,6 33,12 L31,14 C27,10 21,10 17,14 Z" Fill="#E9C98C">
+                <Path.Style>
+                    <Style TargetType="Path">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Figure}" Value="Right"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Path.Style>
+            </Path>
+            <Ellipse Canvas.Left="19" Canvas.Top="16" Width="2.4" Height="2.6" Fill="#243028" />
+            <Ellipse Canvas.Left="26.5" Canvas.Top="16" Width="2.4" Height="2.6" Fill="#243028" />
+        </Canvas>
+
+        <Canvas Style="{StaticResource ThinkOnly}">
+            <Rectangle Canvas.Left="7" Canvas.Top="28" Width="5" Height="13" RadiusX="2.2" RadiusY="2.2" Style="{StaticResource Shirt}" />
+            <Path StrokeThickness="3.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M36,30 C45,31 41,17 28,16">
+                <Path.Style>
+                    <Style TargetType="Path">
+                        <Setter Property="Stroke" Value="#3E6278" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsAlly}" Value="True"><Setter Property="Stroke" Value="#2F8F6B" /></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Path.Style>
+            </Path>
+            <Ellipse Canvas.Left="23" Canvas.Top="13" Width="6.5" Height="6.5" Fill="#F3D0B0" />
+            <Ellipse x:Name="Dot1" Canvas.Left="31" Canvas.Top="2" Width="3.4" Height="3.4" Fill="#F2D36B" />
+            <Ellipse x:Name="Dot2" Canvas.Left="36" Canvas.Top="0" Width="3.4" Height="3.4" Fill="#F2D36B" />
+            <Ellipse x:Name="Dot3" Canvas.Left="41" Canvas.Top="3" Width="3.4" Height="3.4" Fill="#F2D36B" />
+            <Canvas.Triggers>
+                <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="Dot1" Storyboard.TargetProperty="Opacity" From="0.15" To="1" Duration="0:0:0.28" AutoReverse="True" RepeatBehavior="Forever" />
+                            <DoubleAnimation Storyboard.TargetName="Dot2" Storyboard.TargetProperty="Opacity" From="0.15" To="1" Duration="0:0:0.28" BeginTime="0:0:0.16" AutoReverse="True" RepeatBehavior="Forever" />
+                            <DoubleAnimation Storyboard.TargetName="Dot3" Storyboard.TargetProperty="Opacity" From="0.15" To="1" Duration="0:0:0.28" BeginTime="0:0:0.32" AutoReverse="True" RepeatBehavior="Forever" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </EventTrigger>
+            </Canvas.Triggers>
+        </Canvas>
+    </Canvas>
+</UserControl>
