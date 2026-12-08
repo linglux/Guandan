@@ -26,10 +26,19 @@ public partial class CardTile : UserControl
     public static readonly DependencyProperty IsInHandProperty = DependencyProperty.Register(
         nameof(IsInHand), typeof(bool), typeof(CardTile), new PropertyMetadata(false));
 
+    public static readonly DependencyProperty ShowCenterSuitProperty = DependencyProperty.Register(
+        nameof(ShowCenterSuit), typeof(bool), typeof(CardTile), new PropertyMetadata(true));
+
     public bool IsInHand
     {
         get => (bool)GetValue(IsInHandProperty);
         set => SetValue(IsInHandProperty, value);
+    }
+
+    public bool ShowCenterSuit
+    {
+        get => (bool)GetValue(ShowCenterSuitProperty);
+        set => SetValue(ShowCenterSuitProperty, value);
     }
 
     public CardTile() => InitializeComponent();

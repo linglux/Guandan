@@ -101,7 +101,7 @@
             </Border>
         </DataTemplate>
         <DataTemplate x:Key="PlayedTile">
-            <views:CardTile Width="49" Height="70" Margin="2,0" RankText="{Binding RankText}" Symbol="{Binding Symbol}"
+            <views:CardTile Width="68" Height="96" Margin="3,0" ShowCenterSuit="False" RankText="{Binding RankText}" Symbol="{Binding Symbol}"
                             IsRed="{Binding IsRed}" IsWild="{Binding IsWild}" IsJoker="{Binding IsJoker}" />
         </DataTemplate>
         <Style x:Key="HandButton" TargetType="Button">
@@ -175,17 +175,25 @@
                 <ContentControl x:Name="PartnerSeat" Grid.Column="1" Content="{Binding Partner}" ContentTemplate="{StaticResource SeatTemplate}" HorizontalAlignment="Center" Margin="0,1,0,0" />
                 <ContentControl x:Name="LeftSeat" Grid.Row="1" Content="{Binding Left}" ContentTemplate="{StaticResource SeatTemplate}" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="6,0,0,0" />
                 <ContentControl x:Name="RightSeat" Grid.Row="1" Grid.Column="2" Content="{Binding Right}" ContentTemplate="{StaticResource SeatTemplate}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,6,0" />
-                <StackPanel Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,3">
+                <Grid Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Margin="6,3">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
                     <TextBlock Text="{Binding StageTitle}" Style="{StaticResource EyebrowText}" HorizontalAlignment="Center"
                                Visibility="{Binding HasPlayedCards, Converter={StaticResource BoolToVisibility}}" />
-                    <TextBlock Text="{Binding BoardTitle}" FontWeight="Bold" FontSize="26" HorizontalAlignment="Center" Margin="0,0,0,3" />
-                    <TextBlock Text="{Binding BoardDetail}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="490" />
-                    <ItemsControl x:Name="PlayedCardStrip" ItemsSource="{Binding PlayedCards}" ItemTemplate="{StaticResource PlayedTile}" HorizontalAlignment="Center" Margin="0,9,0,0"
-                                  RenderTransformOrigin="0.5,0.5" AutomationProperties.Name="桌面已出牌"
-                                  Visibility="{Binding HasPlayedCards, Converter={StaticResource BoolToVisibility}}">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    </ItemsControl>
-                </StackPanel>
+                    <TextBlock Grid.Row="1" Text="{Binding BoardTitle}" FontWeight="Bold" FontSize="26" HorizontalAlignment="Center" Margin="0,0,0,3" />
+                    <TextBlock Grid.Row="2" Text="{Binding BoardDetail}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                    <Viewbox Grid.Row="3" Margin="0,9,0,0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center" MaxHeight="104">
+                        <ItemsControl x:Name="PlayedCardStrip" ItemsSource="{Binding PlayedCards}" ItemTemplate="{StaticResource PlayedTile}"
+                                      RenderTransformOrigin="0.5,0.5" AutomationProperties.Name="桌面已出牌"
+                                      Visibility="{Binding HasPlayedCards, Converter={StaticResource BoolToVisibility}}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </Viewbox>
+                </Grid>
                 <ContentControl Grid.Row="2" Grid.Column="1" Content="{Binding Player}" ContentTemplate="{StaticResource SeatTemplate}" HorizontalAlignment="Center" Margin="0,0,0,1" />
                 <ItemsControl Grid.Row="2" Grid.Column="2" ItemsSource="{Binding Activity}" Margin="6,0,5,0" VerticalAlignment="Bottom" IsHitTestVisible="False">
                     <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" /></DataTemplate></ItemsControl.ItemTemplate>

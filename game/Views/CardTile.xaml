@@ -49,12 +49,15 @@
                             <DataTrigger Binding="{Binding IsInHand, ElementName=Tile}" Value="True">
                                 <Setter Property="Visibility" Value="Collapsed" />
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding ShowCenterSuit, ElementName=Tile}" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Path.Style>
             </Path>
 
-            <StackPanel Margin="7,5,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Width="25">
+            <StackPanel Margin="7,5,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
                 <StackPanel.Style>
                     <Style TargetType="StackPanel">
                         <Style.Triggers>
@@ -62,9 +65,32 @@
                         </Style.Triggers>
                     </Style>
                 </StackPanel.Style>
-                <TextBlock x:Name="RankIndex" Text="{Binding RankText, ElementName=Tile}" Style="{StaticResource CardIndexInk}"
-                           FontFamily="Segoe UI" FontSize="19" FontWeight="SemiBold" />
-                <Path x:Name="SuitIndex" Style="{StaticResource SuitMark}" Height="12" Width="12" HorizontalAlignment="Left" Margin="1,0,0,0" />
+                <TextBlock x:Name="RankIndex" Text="{Binding RankText, ElementName=Tile}" FontFamily="Segoe UI" FontWeight="SemiBold">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource CardIndexInk}">
+                            <Setter Property="FontSize" Value="19" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowCenterSuit, ElementName=Tile}" Value="False">
+                                    <Setter Property="FontSize" Value="22" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <Path x:Name="SuitIndex" HorizontalAlignment="Left" Margin="1,1,0,0">
+                    <Path.Style>
+                        <Style TargetType="Path" BasedOn="{StaticResource SuitMark}">
+                            <Setter Property="Height" Value="12" />
+                            <Setter Property="Width" Value="12" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowCenterSuit, ElementName=Tile}" Value="False">
+                                    <Setter Property="Height" Value="16" />
+                                    <Setter Property="Width" Value="16" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Path.Style>
+                </Path>
             </StackPanel>
 
             <StackPanel Margin="7,5,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
