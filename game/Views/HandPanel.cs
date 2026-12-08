@@ -12,8 +12,13 @@ public sealed class HandPanel : Panel
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        foreach (UIElement child in InternalChildren) child.Measure(new Size(CardWidth, CardHeight));
-        var preferred = InternalChildren.Count == 0 ? 0 : CardWidth + (InternalChildren.Count - 1) * MaxStep;
+        var visible = 0;
+        foreach (UIElement child in InternalChildren)
+        {
+            child.Measure(new Size(CardWidth, CardHeight));
+            if (OccupiesSlot(child)) visible++;
+        }
+        var preferred = visible == 0 ? 0 : CardWidth + (visible - 1) * MaxStep;
         return new Size(Math.Min(preferred, availableSize.Width), CardHeight + TopSpace);
     }
 
@@ -21,9 +26,26 @@ public sealed class HandPanel : Panel
     {
         var count = InternalChildren.Count;
         if (count == 0) return finalSize;
-        var step = count < 2 ? 0 : Math.Clamp((finalSize.Width - CardWidth) / (count - 1), 0, MaxStep);
-        var left = Math.Max(0, (finalSize.Width - CardWidth - (count - 1) * step) / 2);
-        for (var i = 0; i < count; i++) InternalChildren[i].Arrange(new Rect(left + i * step, TopSpace, CardWidth, CardHeight));
+        var visible = 0;
+        for (var i = 0; i < count; i++) if (OccupiesSlot(InternalChildren[i])) visible++;
+        var step = visible < 2 ? 0 : Math.Clamp((finalSize.Width - CardWidth) / (visible - 1), 0, MaxStep);
+        var left = Math.Max(0, (finalSize.Width - (visible == 0 ? 0 : CardWidth + (visible - 1) * step)) / 2);
+        var placed = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var child = InternalChildren[i];
+            if (!OccupiesSlot(child))
+            {
+                child.Arrange(new Rect(0, 0, 0, 0));
+                continue;
+            }
+            child.Arrange(new Rect(left + placed * step, TopSpace, CardWidth, CardHeight));
+            placed++;
+        }
         return finalSize;
     }
+
+    private static bool OccupiesSlot(UIElement child) =>
+        child.Visibility == Visibility.Visible &&
+        child is not FrameworkElement { DataContext: ViewModels.CardTileModel { IsRevealed: false } };
 }

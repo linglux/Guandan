@@ -9,6 +9,7 @@ namespace Guandan.ViewModels;
 public sealed class CardTileModel(Card card, int level) : ObservableObject
 {
     private bool _selected;
+    private bool _revealed = true;
     public Card Card { get; } = card;
     public string RankText => Card.RankText;
     public string Symbol => Card.Symbol;
@@ -17,12 +18,14 @@ public sealed class CardTileModel(Card card, int level) : ObservableObject
     public bool IsWild => Card.IsWild(level);
     public bool IsJoker => Card.IsJoker;
     public bool IsSelected { get => _selected; set => SetProperty(ref _selected, value); }
+    public bool IsRevealed { get => _revealed; set => SetProperty(ref _revealed, value); }
 }
 
 public sealed class SeatTileModel(Seat seat) : ObservableObject
 {
     private int _remaining;
     private bool _isCurrent;
+    private bool _emphasizeLow = true;
     private string _action = "";
     public string Name => Table.SeatName(seat);
     public string Badge => seat switch { Seat.Player => "你", Seat.Partner => "盟", Seat.Right => "右", _ => "左" };
@@ -31,7 +34,12 @@ public sealed class SeatTileModel(Seat seat) : ObservableObject
     public bool IsAlly => seat == Seat.Partner;
     public string Figure => seat.ToString();
     public int Remaining { get => _remaining; set { if (SetProperty(ref _remaining, value)) OnPropertyChanged(nameof(IsLow)); } }
-    public bool IsLow => Remaining <= 10;
+    public bool EmphasizeLow
+    {
+        get => _emphasizeLow;
+        set { if (SetProperty(ref _emphasizeLow, value)) OnPropertyChanged(nameof(IsLow)); }
+    }
+    public bool IsLow => EmphasizeLow && Remaining is > 0 and <= 10;
     public string Action { get => _action; set => SetProperty(ref _action, value); }
     public bool IsCurrent { get => _isCurrent; set => SetProperty(ref _isCurrent, value); }
 }
@@ -90,6 +98,9 @@ public sealed class GameViewModel : ObservableObject, IDisposable
         ? $"本副仍为{AiSkillOption.Of(_dealSkill).Name}，下一副起改为{AiSkillOption.Of(_skill.Level).Name}。"
         : $"{AiSkillOption.Of(_dealSkill).Description}更改从下一副开始生效。";
     private int _lastDeal;
+    private int _revealedCards = 27;
+    private bool _isDealing;
+    private bool _hinting;
     private Play? _lastDisplay;
     private IReadOnlyList<Play> _valid = [];
     private string _selectionNote = "";
@@ -108,8 +119,9 @@ public sealed class GameViewModel : ObservableObject, IDisposable
     public bool IsMatchOver => IsResult && _session.Phase == Phase.MatchResult;
     public bool CanNextDeal => IsResult && _session.Phase == Phase.DealResult;
     public bool IsLeaving => _leaving;
+    public bool IsDealing => _isDealing;
     public bool IsChoiceOpen => Choices.Count > 0;
-    public bool CanSelect => HumanTurn && !IsChoiceOpen && !_leaving;
+    public bool CanSelect => HumanTurn && !IsChoiceOpen && !_leaving && !_hinting;
     public bool IsPlayerTurn => HumanTurn;
     public bool HasPlayedCards => _lastDisplay is not null;
     public bool HasExchangeSummary => _session.Resisted || _session.Exchanges.Count > 0;
@@ -125,14 +137,14 @@ public sealed class GameViewModel : ObservableObject, IDisposable
         Phase.Tribute => "进贡", Phase.ReturnTribute => "还贡", Phase.DealResult => "本副已结束", Phase.MatchResult => "整场已结束",
         _ when _session.Target is null => "自由领出", _ => "跟牌中"
     };
-    public string Notice => _presentingSeat is not null ? "" :
+    public string Notice => _isDealing ? "正在发牌，请稍候。" : _presentingSeat is not null ? "" :
         IsPlaying && _session.DisplayPlayer is { } player && player != Seat.Player &&
         _session.Notice.StartsWith($"{Table.SeatName(player)}打出", StringComparison.Ordinal)
             ? $"轮到{Table.SeatName(_session.Current)}。" : _session.Notice;
-    public string CurrentLabel => _presentingSeat is { } seat ? Table.SeatName(seat) :
+    public string CurrentLabel => _isDealing ? "发牌中" : _presentingSeat is { } seat ? Table.SeatName(seat) :
         !_leaving && HumanTurn ? "轮到你" : !IsResult ? $"{Table.SeatName(_session.Current)}行动中" : "已结算";
-    public string BoardTitle => _lastDisplay is null ? StageTitle : "";
-    public string BoardDetail => _lastDisplay is { } play ? play.Mapping : Notice;
+    public string BoardTitle => _isDealing ? "发牌" : _lastDisplay is null ? StageTitle : "";
+    public string BoardDetail => _isDealing ? $"已发出 {_revealedCards} / 27 张" : _lastDisplay is { } play ? play.Mapping : Notice;
     public string SelectionHeading => $"已选 {Hand.Count(card => card.IsSelected)} 张";
     public string SelectionNote => _selectionNote;
     public string ExchangeButtonText => _session.Phase == Phase.Tribute ? "确认进贡" : "确认还牌";
@@ -160,7 +172,7 @@ public sealed class GameViewModel : ObservableObject, IDisposable
     public ICommand CancelLeaveCommand { get; }
     public ICommand ConfirmLeaveCommand { get; }
 
-    private bool HumanTurn => !_disposed && _presentingSeat is null && (IsPlaying || IsExchange) && _session.Current == Seat.Player;
+    private bool HumanTurn => !_disposed && !_isDealing && _presentingSeat is null && (IsPlaying || IsExchange) && _session.Current == Seat.Player;
     private bool IsAiTurn => !_disposed && !_leaving && _presentingSeat is null && (IsPlaying || IsExchange) && _session.Current != Seat.Player;
 
     public GameViewModel(Action goHome, Action restart, Random? random = null, AiPaceSettings? pace = null, AiSkillSettings? skill = null)
@@ -188,7 +200,7 @@ public sealed class GameViewModel : ObservableObject, IDisposable
         Refresh();
     }
 
-    public void Begin() => PumpAi();
+    public void Begin() => _ = DealThenPlayAsync();
 
     public void Dispose()
     {
@@ -217,7 +229,8 @@ public sealed class GameViewModel : ObservableObject, IDisposable
     {
         var selected = Hand.Where(card => card.IsSelected).Select(card => card.Card).ToArray();
         _valid = [];
-        if (!HumanTurn) _selectionNote = "等待其他座位行动。";
+        if (_isDealing) _selectionNote = "正在发牌。";
+        else if (!HumanTurn) _selectionNote = "等待其他座位行动。";
         else if (IsExchange) _selectionNote = selected.Length == 0 ? "只可选规则允许的牌。" : $"将交出 {selected[0].Label}";
         else if (selected.Length == 0) _selectionNote = _session.Target is null ? "请选择任意合法牌型领出。" : "请选择能压过上一手的牌，或过牌。";
         else
@@ -258,11 +271,52 @@ public sealed class GameViewModel : ObservableObject, IDisposable
         CompleteTurn();
     }
 
+    /// <summary>提示与牌桌中级 AI 使用同一套决策，只选牌或建议过牌，不自动提交。</summary>
     private void Hint()
     {
-        var suggestion = CardRules.LegalPlays(_session.Hand(Seat.Player), _session.Level, _session.Target)
-            .MinBy(play => (CardRules.Tier(play), play.Power, -play.Cards.Length));
-        if (suggestion is null) { Evaluate("无牌可压"); return; }
+        if (_hinting || _disposed || !CanSelect || !IsPlaying) return;
+        var input = AiPlayer.Observe(_session, AiLevel.Intermediate);
+        _hinting = true;
+        _selectionNote = "提示思考中…";
+        Notify();
+        Play? move = null;
+        var apply = false;
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            deadline.CancelAfter(AiPlayer.DecisionTimeout(AiLevel.Intermediate));
+            var token = deadline.Token;
+            var task = Task.Run(() => AiPlayer.Choose(input, token));
+            var frame = new DispatcherFrame();
+            task.ContinueWith(
+                _ => _dispatcher.BeginInvoke(() => frame.Continue = false),
+                CancellationToken.None,
+                TaskContinuationOptions.None,
+                TaskScheduler.Default);
+            if (!task.IsCompleted) Dispatcher.PushFrame(frame);
+            try { move = task.GetAwaiter().GetResult(); }
+            catch (OperationCanceledException) when (!_lifetime.IsCancellationRequested)
+            {
+                move = AiPlayer.Fallback(input);
+            }
+            catch (OperationCanceledException) { return; }
+            apply = !_disposed && HumanTurn && IsPlaying;
+        }
+        finally { _hinting = false; }
+        if (!apply) { Notify(); return; }
+        if (move is null && input.Target is null) move = AiPlayer.Fallback(input);
+        ShowHint(move);
+    }
+
+    private void ShowHint(Play? suggestion)
+    {
+        if (suggestion is null)
+        {
+            foreach (var item in Hand) item.IsSelected = false;
+            var beaten = CardRules.LegalPlays(_session.Hand(Seat.Player), _session.Level, _session.Target).Any();
+            Evaluate(beaten ? "提示：建议过牌，确认后才会过牌。" : "无牌可压");
+            return;
+        }
         var ids = suggestion.Cards.Select(card => card.Id).ToHashSet();
         foreach (var item in Hand) item.IsSelected = ids.Contains(item.Card.Id);
         Evaluate($"提示：{suggestion.Name}，确认后才会出牌。");
@@ -299,8 +353,49 @@ public sealed class GameViewModel : ObservableObject, IDisposable
     private void CompleteTurn()
     {
         Clear(false);
+        var newDeal = _session.DealNumber != _lastDeal;
         Refresh();
-        PumpAi();
+        if (newDeal) _ = DealThenPlayAsync();
+        else PumpAi();
+    }
+
+    /// <summary>按发牌顺序逐张亮出四家张数和自己的手牌，结束后才允许行动。</summary>
+    private async Task DealThenPlayAsync()
+    {
+        if (_disposed || _isDealing) return;
+        _isDealing = true;
+        _revealedCards = 0;
+        ApplyDealProgress();
+        Notify();
+        try
+        {
+            for (var count = 1; count <= 27; count++)
+            {
+                await Task.Delay(40, _lifetime.Token);
+                _revealedCards = count;
+                ApplyDealProgress();
+                Notify();
+            }
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return; }
+        _isDealing = false;
+        _revealedCards = 27;
+        ApplyDealProgress();
+        Refresh();
+        if (!_disposed && !_leaving) PumpAi();
+    }
+
+    private void ApplyDealProgress()
+    {
+        for (var i = 0; i < Hand.Count; i++)
+            Hand[i].IsRevealed = !_isDealing || i < _revealedCards;
+        foreach (var seat in Table.Seats)
+        {
+            var tile = _seats[(int)seat];
+            tile.EmphasizeLow = !_isDealing;
+            tile.Remaining = _isDealing ? _revealedCards : _session.Hand(seat).Count;
+            if (_isDealing) tile.IsCurrent = false;
+        }
     }
 
     private void Refresh()
@@ -316,8 +411,9 @@ public sealed class GameViewModel : ObservableObject, IDisposable
         foreach (var seat in Table.Seats)
         {
             var tile = _seats[(int)seat];
-            tile.Remaining = _session.Hand(seat).Count;
-            tile.IsCurrent = !IsResult && _presentingSeat is null && seat == _session.Current;
+            tile.EmphasizeLow = !_isDealing;
+            tile.Remaining = _isDealing ? _revealedCards : _session.Hand(seat).Count;
+            tile.IsCurrent = !_isDealing && !IsResult && _presentingSeat is null && seat == _session.Current;
             if (_session.Finished.Contains(seat)) tile.Action = "已出完";
         }
         var cards = _session.Hand(Seat.Player).OrderByDescending(card => CardRules.Power(card.Rank, _session.Level))
@@ -378,7 +474,7 @@ public sealed class GameViewModel : ObservableObject, IDisposable
 
     private void PumpAi()
     {
-        if (!IsAiTurn || _aiRunning) return;
+        if (_isDealing || !IsAiTurn || _aiRunning) return;
         _aiRunning = true;
         _ = _dispatcher.InvokeAsync(RunAiAsync);
     }

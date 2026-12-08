@@ -186,6 +186,15 @@
                                Visibility="{Binding HasPlayedCards, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Grid.Row="1" Text="{Binding BoardTitle}" FontWeight="Bold" FontSize="26" HorizontalAlignment="Center" Margin="0,0,0,3" />
                     <TextBlock Grid.Row="2" Text="{Binding BoardDetail}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                    <Grid Grid.Row="3" Margin="0,12,0,0" HorizontalAlignment="Center" IsHitTestVisible="False"
+                          Visibility="{Binding IsDealing, Converter={StaticResource BoolToVisibility}}">
+                        <views:CardTile IsBack="True" Width="58" Height="82" Margin="18,4,0,0" RenderTransformOrigin="0.5,0.5">
+                            <views:CardTile.RenderTransform><RotateTransform Angle="9" /></views:CardTile.RenderTransform>
+                        </views:CardTile>
+                        <views:CardTile IsBack="True" Width="58" Height="82" Margin="-18,0,0,4" RenderTransformOrigin="0.5,0.5">
+                            <views:CardTile.RenderTransform><RotateTransform Angle="-7" /></views:CardTile.RenderTransform>
+                        </views:CardTile>
+                    </Grid>
                     <Viewbox Grid.Row="3" Margin="0,9,0,0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center" MaxHeight="104">
                         <ItemsControl x:Name="PlayedCardStrip" ItemsSource="{Binding PlayedCards}" ItemTemplate="{StaticResource PlayedTile}"
                                       RenderTransformOrigin="0.5,0.5" AutomationProperties.Name="桌面已出牌"
@@ -261,8 +270,32 @@
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:HandPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Button Style="{StaticResource HandButton}" Command="{Binding DataContext.SelectCardCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                    CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}">
+                            <Button Command="{Binding DataContext.SelectCardCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}" AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}"
+                                    RenderTransformOrigin="0.5,0">
+                                <Button.RenderTransform><TranslateTransform Y="0" /></Button.RenderTransform>
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource HandButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsRevealed}" Value="False">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsRevealed}" Value="True">
+                                                <DataTrigger.EnterActions>
+                                                    <BeginStoryboard>
+                                                        <Storyboard>
+                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.16" />
+                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                                                             From="-32" To="0" Duration="0:0:0.16">
+                                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                                            </DoubleAnimation>
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </DataTrigger.EnterActions>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
                                 <views:CardTile IsInHand="True" RankText="{Binding RankText}" Symbol="{Binding Symbol}"
                                                 IsRed="{Binding IsRed}" IsWild="{Binding IsWild}" IsJoker="{Binding IsJoker}" />
                             </Button>
