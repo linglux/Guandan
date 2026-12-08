@@ -10,6 +10,94 @@ public sealed record AiBudget(int ThinkMilliseconds = 1450, int MaxSamples = 600
     public static AiBudget Default { get; } = new();
 }
 
+/// <summary>
+/// 统一 AI 引擎的参数配置：基础、中级、高级通过调整这些参数实现不同的智能分级，
+/// 共享同一套拆牌规划、局势战术、记牌推理与两阶段蒙特卡洛搜索架构。
+/// </summary>
+public sealed record AiParameters(
+    int PlannerBudget,
+    bool AllowTwoWildFlush,
+    bool ExactWildPairAlloc,
+    bool UseCardCounting,
+    double CooperationWeight,
+    double TacticsDepth,
+    bool ExactHandBreaking,
+    double SearchTimeScale,
+    int MaxSearchSamples,
+    int MaxCandidates,
+    int Phase1Samples,
+    int Phase2TopK,
+    bool UseHistoryInference,
+    double InferenceStrength,
+    double PlayoutEpsilon,
+    bool UsePlayoutCardCount,
+    double BaselinePrior)
+{
+    public static AiParameters Basic { get; } = new(
+        PlannerBudget: 0,
+        AllowTwoWildFlush: false,
+        ExactWildPairAlloc: false,
+        UseCardCounting: false,
+        CooperationWeight: 0.0,
+        TacticsDepth: 0.0,
+        ExactHandBreaking: false,
+        SearchTimeScale: 0.0,
+        MaxSearchSamples: 0,
+        MaxCandidates: 0,
+        Phase1Samples: 0,
+        Phase2TopK: 0,
+        UseHistoryInference: false,
+        InferenceStrength: 0.0,
+        PlayoutEpsilon: 0.0,
+        UsePlayoutCardCount: false,
+        BaselinePrior: 0.0);
+
+    public static AiParameters Intermediate { get; } = new(
+        PlannerBudget: 1200,
+        AllowTwoWildFlush: false,
+        ExactWildPairAlloc: true,
+        UseCardCounting: false,
+        CooperationWeight: 0.75,
+        TacticsDepth: 0.80,
+        ExactHandBreaking: true,
+        SearchTimeScale: 0.0,
+        MaxSearchSamples: 0,
+        MaxCandidates: 0,
+        Phase1Samples: 0,
+        Phase2TopK: 0,
+        UseHistoryInference: false,
+        InferenceStrength: 0.0,
+        PlayoutEpsilon: 0.0,
+        UsePlayoutCardCount: false,
+        BaselinePrior: 0.0);
+
+    public static AiParameters Advanced { get; } = new(
+        PlannerBudget: 3200,
+        AllowTwoWildFlush: true,
+        ExactWildPairAlloc: true,
+        UseCardCounting: true,
+        CooperationWeight: 1.0,
+        TacticsDepth: 1.0,
+        ExactHandBreaking: true,
+        SearchTimeScale: 1.0,
+        MaxSearchSamples: 6000,
+        MaxCandidates: 14,
+        Phase1Samples: 32,
+        Phase2TopK: 6,
+        UseHistoryInference: true,
+        InferenceStrength: 0.75,
+        PlayoutEpsilon: 0.0,
+        UsePlayoutCardCount: true,
+        BaselinePrior: 0.025);
+
+    public static AiParameters For(AiLevel level) => level switch
+    {
+        AiLevel.Advanced => Advanced,
+        AiLevel.Intermediate => Intermediate,
+        _ => Basic
+    };
+}
+
 /// <summary>AI 一次决策能看到的全部信息：自己的手牌，以及所有座位都能看到的公开信息。</summary>
 public sealed record AiTurn(Seat Seat, Card[] Hand, int Level, Play? Target, Seat? PreviousPlayer, int[] Remaining)
 {
@@ -43,48 +131,78 @@ public static class AiPlayer
         };
     }
 
-    public static Play? Choose(AiTurn turn, CancellationToken token) => turn.Skill switch
-    {
-        AiLevel.Advanced => AiSearch.Choose(turn, token),
-        AiLevel.Intermediate => AiTactics.Choose(turn, token),
-        _ => ChooseBasic(turn, token)
-    };
+    /// <summary>所有难度统一进入同一套参数化 AI 引擎，按 AiParameters.For(turn.Skill) 分级。</summary>
+    public static Play? Choose(AiTurn turn, CancellationToken token) =>
+        Choose(turn, AiParameters.For(turn.Skill), token);
+
+    /// <summary>允许直接传入自定义 AI 参数，便于调参、分级扩展与评测。</summary>
+    public static Play? Choose(AiTurn turn, AiParameters parameters, CancellationToken token) =>
+        AiSearch.Choose(turn, parameters, token);
 
     /// <summary>UI 等待 AI 决策的硬上限；超过后改用保底出法，避免卡住对局。</summary>
-    public static TimeSpan DecisionTimeout(AiLevel skill, AiBudget? budget = null) =>
-        TimeSpan.FromMilliseconds(skill == AiLevel.Advanced ? (budget ?? AiBudget.Default).ThinkMilliseconds + 1500 : 700);
+    public static TimeSpan DecisionTimeout(AiLevel skill, AiBudget? budget = null)
+    {
+        var profile = AiParameters.For(skill);
+        if (profile.SearchTimeScale > 0)
+        {
+            var thinkMs = (int)Math.Ceiling((budget ?? AiBudget.Default).ThinkMilliseconds * profile.SearchTimeScale);
+            return TimeSpan.FromMilliseconds(thinkMs + 1500);
+        }
+        return TimeSpan.FromMilliseconds(700);
+    }
 
-    /// <summary>进贡或还贡时选择要交出的牌（会话当前行动者）。</summary>
+    /// <summary>进贡或还贡时选择要交出的牌（按当前难度的参数配置决定评估深度）。</summary>
     public static Card ChooseExchange(MatchSession session, AiLevel skill)
     {
         var eligible = session.EligibleExchangeCards();
         var level = session.Level;
-        if (skill == AiLevel.Basic || eligible.Count == 1) return eligible.MinBy(card => CardRules.Power(card.Rank, level));
+        var profile = AiParameters.For(skill);
+        if (profile.PlannerBudget <= 0 || eligible.Count == 1)
+            return eligible.MinBy(card => CardRules.Power(card.Rank, level));
 
-        // 交出后剩余手牌的拆牌质量最高；还贡给对手时偏向小牌，还给队友时偏向大牌。
         var hand = session.Hand(session.Current);
-        var returning = session.Phase == Phase.ReturnTribute ? session.Exchanges.FirstOrDefault(exchange => exchange.Returned is null) : null;
-        var lean = returning is null ? 0 : Table.Team(returning.Giver) == Table.Team(returning.Receiver) ? 0.03 : -0.03;
-        return eligible.MaxBy(card => HandPlanner.Plan(AiTactics.Without(hand, [card]), level).Score + lean * CardRules.Power(card.Rank, level));
+        var returning = session.Phase == Phase.ReturnTribute
+            ? session.Exchanges.FirstOrDefault(exchange => exchange.Returned is null)
+            : null;
+        var sameTeam = returning is not null && Table.Team(returning.Giver) == Table.Team(returning.Receiver);
+
+        Card bestCard = eligible[0];
+        var bestScore = double.NegativeInfinity;
+        foreach (var card in eligible)
+        {
+            // 还贡时已知收到的贡牌，把「交出候选牌 + 收到贡牌」后的真实手牌送入拆牌规划评估。
+            var nextHand = returning is not null
+                ? AiTactics.ReplaceOne(hand, card, returning.Gift)
+                : AiTactics.Without(hand, [card]);
+            var score = HandPlanner.Plan(nextHand, level, profile.PlannerBudget,
+                profile.AllowTwoWildFlush, profile.ExactWildPairAlloc).Score;
+
+            var power = CardRules.Power(card.Rank, level);
+            if (returning is not null)
+            {
+                if (sameTeam)
+                {
+                    // 还给队友：尽量在保护自身牌型的前提下送高点数牌
+                    score += (0.04 + 0.04 * profile.CooperationWeight) * power;
+                }
+                else
+                {
+                    // 还给对手：偏向低点，且尽量少送 5–9（成顺子连接度最高的点数）
+                    score -= (0.035 + 0.025 * profile.TacticsDepth) * power;
+                    if (card.Rank is >= 5 and <= 9) score -= 0.035 * profile.TacticsDepth;
+                    else if (card.Rank is 2 or 3 or 4 or 10) score += 0.02 * profile.TacticsDepth;
+                }
+            }
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestCard = card;
+            }
+        }
+        return bestCard;
     }
 
     public static Play? Fallback(AiTurn turn) => turn.Target is null
         ? CardRules.Interpret([turn.Hand.MinBy(card => CardRules.Power(card.Rank, turn.Level))], turn.Level)[0]
         : null;
-
-    private static Play? ChooseBasic(AiTurn turn, CancellationToken token)
-    {
-        var moves = CardRules.LegalPlays(turn.Hand, turn.Level, turn.Target, token).ToArray();
-        if (moves.Length == 0) return null;
-        if (moves.FirstOrDefault(move => move.Cards.Length == turn.Hand.Length) is { } finish) return finish;
-
-        var enemyLow = Table.Seats.Any(seat => Table.Team(seat) != Table.Team(turn.Seat) && turn.Remaining[(int)seat] is > 0 and <= 3);
-        if (turn.PreviousPlayer is { } previous && Table.Team(previous) == Table.Team(turn.Seat))
-            return null;
-        if (turn.Target is null)
-            return moves.MinBy(move => (CardRules.Tier(move) == 0 ? 0 : 1,
-                enemyLow && move.Kind == Kind.Single ? 1 : 0, -move.Cards.Length, move.Power));
-
-        return moves.MinBy(move => (CardRules.Tier(move), enemyLow && move.Kind == Kind.Single ? -move.Power : move.Power));
-    }
 }
